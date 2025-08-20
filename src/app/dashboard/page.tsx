@@ -265,15 +265,8 @@ export default function Dashboard() {
         }
     };
     
-    const handleRowClick = async (clientId: string) => {
-        const projectsQuery = query(collection(db, 'projects'), where('clientId', '==', clientId));
-        const projectsSnapshot = await getDocs(projectsQuery);
-        if (!projectsSnapshot.empty) {
-            const firstProject = projectsSnapshot.docs[0];
-            router.push(`/dashboard/projects/${firstProject.id}`);
-        } else {
-            toast({ title: 'No Projects', description: 'This client does not have any projects yet.' });
-        }
+    const handleRowClick = (clientId: string) => {
+        router.push(`/dashboard/clients/${clientId}`);
     };
 
     const openEditDialog = (client: Client, e: React.MouseEvent) => {

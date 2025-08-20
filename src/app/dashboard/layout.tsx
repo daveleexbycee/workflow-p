@@ -1,3 +1,4 @@
+
 "use client";
 
 import Link from "next/link";
@@ -67,9 +68,6 @@ export default function DashboardLayout({
             <Logo />
           </SidebarHeader>
           <SidebarContent>
-            <SidebarItemLink href="/dashboard" icon={<Home />}>
-              Dashboard
-            </SidebarItemLink>
             <SidebarItemLink href="/dashboard" icon={<Users />}>
               Clients
             </SidebarItemLink>
