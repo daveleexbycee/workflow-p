@@ -9,6 +9,7 @@ import {
   LogOut,
   PanelLeft,
   Search,
+  Database,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -71,6 +72,9 @@ export default function DashboardLayout({
             </SidebarItemLink>
             <SidebarItemLink href="/dashboard" icon={<Users />}>
               Clients
+            </SidebarItemLink>
+             <SidebarItemLink href="/dashboard/seed" icon={<Database />}>
+              Seed Data
             </SidebarItemLink>
           </SidebarContent>
           <SidebarFooter>
