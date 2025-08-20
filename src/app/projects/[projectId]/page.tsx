@@ -2,7 +2,7 @@
 'use client';
 
 import Image from 'next/image';
-import { notFound } from 'next/navigation';
+import { notFound, useSearchParams, useRouter } from 'next/navigation';
 import {
   Card,
   CardContent,
@@ -21,7 +21,7 @@ import {
   TableFooter,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle, Circle, Construction, Calendar, Image as ImageIcon } from 'lucide-react';
+import { CheckCircle, Circle, Construction, Calendar, Image as ImageIcon, LockKeyhole } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
@@ -30,6 +30,65 @@ import { doc, getDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import type { Client, Project } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Input } from '@/components/ui/input';
+import { useToast } from '@/hooks/use-toast';
+
+const PasswordProtect = ({ projectId }: { projectId: string }) => {
+    const router = useRouter();
+    const { toast } = useToast();
+    const [password, setPassword] = useState('');
+    const [isLoading, setIsLoading] = useState(false);
+
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
+        setIsLoading(true);
+        // This is a simplified check. In a real app, you'd want to verify this
+        // against a server-side endpoint to avoid exposing the password.
+        const projectDocRef = doc(db, 'projects', projectId);
+        const projectDoc = await getDoc(projectDocRef);
+        if (projectDoc.exists() && projectDoc.data().password === password) {
+            // Store a session token to keep the user "logged in" for this project
+            try {
+              sessionStorage.setItem(`project_${projectId}_token`, 'granted');
+              router.refresh(); // Refresh the page to show the content
+            } catch (error) {
+              console.error("Could not use sessionStorage", error)
+              toast({ title: 'Login failed', description: 'Could not save session. Please enable cookies/site data.', variant: 'destructive'})
+            }
+        } else {
+            toast({ title: 'Incorrect Password', description: 'The password you entered is incorrect.', variant: 'destructive'})
+        }
+        setIsLoading(false);
+    };
+
+    return (
+        <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
+            <Card className="w-full max-w-sm">
+                <CardHeader className="text-center">
+                    <LockKeyhole className="mx-auto h-12 w-12 text-muted-foreground" />
+                    <CardTitle className="mt-4">Project Locked</CardTitle>
+                    <CardDescription>
+                        Please enter the password to view this project.
+                    </CardDescription>
+                </CardHeader>
+                <CardContent>
+                    <form onSubmit={handleSubmit} className="space-y-4">
+                        <Input
+                            type="password"
+                            placeholder="Password"
+                            value={password}
+                            onChange={(e) => setPassword(e.target.value)}
+                            disabled={isLoading}
+                        />
+                        <Button type="submit" className="w-full" disabled={isLoading}>
+                            {isLoading ? "Unlocking..." : "Unlock Project"}
+                        </Button>
+                    </form>
+                </CardContent>
+            </Card>
+        </div>
+    )
+}
 
 export default function PublicProjectPage({
   params,
@@ -39,6 +98,7 @@ export default function PublicProjectPage({
     const [project, setProject] = useState<Project | null>(null);
     const [client, setClient] = useState<Client | null>(null);
     const [isLoading, setIsLoading] = useState(true);
+    const [isAuthorized, setIsAuthorized] = useState(false);
 
     useEffect(() => {
         const fetchProjectData = async () => {
@@ -54,6 +114,23 @@ export default function PublicProjectPage({
 
                 const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
                 setProject(projectData);
+
+                // Check for password protection
+                if (projectData.isPasswordProtected) {
+                    try {
+                        const token = sessionStorage.getItem(`project_${projectData.id}_token`);
+                        if (token === 'granted') {
+                            setIsAuthorized(true);
+                        } else {
+                            setIsAuthorized(false);
+                        }
+                    } catch (error) {
+                        console.error("Could not use sessionStorage", error);
+                        setIsAuthorized(false);
+                    }
+                } else {
+                    setIsAuthorized(true);
+                }
 
                 if (projectData.clientId) {
                     const clientDocRef = doc(db, 'clients', projectData.clientId);
@@ -116,7 +193,11 @@ export default function PublicProjectPage({
   }
 
   if (!project || !client) {
-    notFound();
+    return notFound();
+  }
+
+  if (project.isPasswordProtected && !isAuthorized) {
+    return <PasswordProtect projectId={project.id} />;
   }
 
   return (

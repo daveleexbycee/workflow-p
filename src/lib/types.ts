@@ -25,6 +25,7 @@ export interface Project {
   milestones: Milestone[];
   clientId: string;
   isPasswordProtected: boolean;
+  password?: string;
 }
 
 export interface Client {

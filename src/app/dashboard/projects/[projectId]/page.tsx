@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
 import type { Milestone, Material, Project, Client } from '@/lib/types';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Progress } from '@/components/ui/progress';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TableFooter } from '@/components/ui/table';
@@ -28,9 +28,10 @@ import {
   FilePen,
   Trash2,
   Share2,
+  Save,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 
@@ -179,14 +180,15 @@ const MaterialManager = ({ materials }: { materials: Material[] }) => {
   );
 };
 
-const SharingSettings = ({ project }: { project: Project }) => {
+const SharingSettings = ({ project, onProjectUpdate }: { project: Project; onProjectUpdate: (data: Partial<Project>) => void }) => {
   const { toast } = useToast();
   const [isPasswordProtected, setIsPasswordProtected] = useState(project.isPasswordProtected);
+  const [password, setPassword] = useState(project.password || '');
   const [shareableLink, setShareableLink] = useState("");
   
   useMemo(() => {
     if (typeof window !== 'undefined') {
-        setShareableLink(`${window.location.origin}/projects/${project.id}`)
+        setShareableLink(`${window.location.origin}/projects/${project.id}`);
     }
   }, [project.id]);
   
@@ -194,6 +196,22 @@ const SharingSettings = ({ project }: { project: Project }) => {
     navigator.clipboard.writeText(shareableLink);
     toast({ title: 'Link Copied!', description: 'The shareable link has been copied to your clipboard.' });
   }
+
+  const handleSaveChanges = async () => {
+    try {
+        const projectRef = doc(db, 'projects', project.id);
+        const updatedData: Partial<Project> = {
+            isPasswordProtected,
+            password: isPasswordProtected ? password : '',
+        };
+        await updateDoc(projectRef, updatedData);
+        onProjectUpdate(updatedData);
+        toast({ title: 'Settings Saved', description: 'Sharing settings have been updated.' });
+    } catch (error) {
+        console.error("Error saving settings:", error);
+        toast({ title: 'Error', description: 'Failed to save sharing settings.', variant: 'destructive' });
+    }
+  };
 
   return (
     <Card>
@@ -213,7 +231,7 @@ const SharingSettings = ({ project }: { project: Project }) => {
 
         <div className="flex items-center justify-between rounded-lg border p-4">
             <div>
-                <Label htmlFor="password-switch">Password Protection</Label>
+                <Label htmlFor="password-switch" className="cursor-pointer">Password Protection</Label>
                 <p className="text-sm text-muted-foreground">
                     Secure the project link with a password.
                 </p>
@@ -228,12 +246,21 @@ const SharingSettings = ({ project }: { project: Project }) => {
         {isPasswordProtected && (
             <div className="space-y-2">
                 <Label htmlFor="project-password">Project Password</Label>
-                <Input id="project-password" type="password" defaultValue="supersecret" />
+                <Input 
+                    id="project-password" 
+                    type="password" 
+                    placeholder="Enter a strong password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)} 
+                />
             </div>
         )}
-
-        <Button variant="destructive">Revoke Link</Button>
       </CardContent>
+      <CardFooter>
+        <Button onClick={handleSaveChanges}>
+            <Save className="mr-2 h-4 w-4" /> Save Changes
+        </Button>
+      </CardFooter>
     </Card>
   )
 }
@@ -246,42 +273,48 @@ export default function ProjectPage() {
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
   
-  useEffect(() => {
-    const fetchProjectData = async () => {
-      if (!projectId) return;
-      setIsLoading(true);
-      try {
-        const projectDocRef = doc(db, 'projects', projectId);
-        const projectDoc = await getDoc(projectDocRef);
+  const fetchProjectData = async () => {
+    if (!projectId) return;
+    setIsLoading(true);
+    try {
+      const projectDocRef = doc(db, 'projects', projectId);
+      const projectDoc = await getDoc(projectDocRef);
 
-        if (!projectDoc.exists()) {
-          notFound();
-          return;
-        }
-
-        const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
-        setProject(projectData);
-
-        if (projectData.clientId) {
-          const clientDocRef = doc(db, 'clients', projectData.clientId);
-          const clientDoc = await getDoc(clientDocRef);
-          if (clientDoc.exists()) {
-            setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
-          } else {
-            throw new Error("Client not found");
-          }
-        }
-      } catch (error) {
-        console.error("Error fetching project data: ", error);
-        toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
+      if (!projectDoc.exists()) {
         notFound();
-      } finally {
-        setIsLoading(false);
+        return;
       }
-    };
 
+      const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
+      setProject(projectData);
+
+      if (projectData.clientId) {
+        const clientDocRef = doc(db, 'clients', projectData.clientId);
+        const clientDoc = await getDoc(clientDocRef);
+        if (clientDoc.exists()) {
+          setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
+        } else {
+          throw new Error("Client not found");
+        }
+      }
+    } catch (error) {
+      console.error("Error fetching project data: ", error);
+      toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
+      notFound();
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
     fetchProjectData();
-  }, [projectId, toast]);
+  }, [projectId]);
+
+  const handleProjectUpdate = (data: Partial<Project>) => {
+    if(project) {
+        setProject({...project, ...data});
+    }
+  };
 
   if (isLoading) {
     return (
@@ -310,11 +343,11 @@ export default function ProjectPage() {
   return (
     <div className="space-y-6">
       <Link
-        href="/dashboard"
+        href={`/dashboard/clients/${project.clientId}`}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
       >
         <ChevronLeft className="h-4 w-4" />
-        Back to Dashboard
+        Back to Client Projects
       </Link>
 
       <div>
@@ -339,11 +372,9 @@ export default function ProjectPage() {
           <MaterialManager materials={project.materials} />
         </TabsContent>
         <TabsContent value="sharing">
-          <SharingSettings project={project} />
+          <SharingSettings project={project} onProjectUpdate={handleProjectUpdate} />
         </TabsContent>
       </Tabs>
     </div>
   );
 }
-
-    
