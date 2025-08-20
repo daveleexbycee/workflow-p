@@ -56,7 +56,7 @@ const ProjectOverview = ({ project, client }: { project: Project; client: Client
           </div>
           <div>
             <Label>Status</Label>
-            <p><Badge>{project.status}</Badge></p>
+            <div><Badge>{project.status}</Badge></div>
           </div>
         </div>
         <div>
