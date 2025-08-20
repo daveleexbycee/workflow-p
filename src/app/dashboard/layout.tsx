@@ -71,9 +71,6 @@ export default function DashboardLayout({
             <SidebarItemLink href="/dashboard" icon={<Users />}>
               Clients
             </SidebarItemLink>
-             <SidebarItemLink href="/dashboard/seed" icon={<Database />}>
-              Seed Data
-            </SidebarItemLink>
           </SidebarContent>
           <SidebarFooter>
             <SidebarItemLink href="/login" icon={<LogOut />}>
