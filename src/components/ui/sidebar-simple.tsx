@@ -34,10 +34,41 @@ export const Sidebar = ({ children, className }: { children: React.ReactNode; cl
 
 export const SidebarHeader = ({ children, className }: { children: React.ReactNode, className?: string }) => {
     const { isCollapsed } = useSidebar();
+    
+    const getIcon = (child: React.ReactElement): React.ReactNode => {
+        if (!child.props || !child.props.children) {
+            return null;
+        }
+        
+        const childrenArray = React.Children.toArray(child.props.children);
+        const icon = childrenArray.find((c: any) => c.type && typeof c.type === 'function' && c.type.displayName?.includes('Icon'));
+
+        if (icon) {
+            return icon;
+        }
+
+        // Specific for Logo component
+        const link = childrenArray[0] as React.ReactElement;
+        if (link && link.props && link.props.children) {
+             const linkChildren = React.Children.toArray(link.props.children);
+             return linkChildren.find((c: any) => c.props.className?.includes("lucide"));
+        }
+        
+        return null;
+    }
+
     return (
         <div className={cn("p-4 border-b flex items-center", isCollapsed ? "justify-center" : "justify-start", className)}>
             <div className={cn(isCollapsed && "hidden")}>{children}</div>
-            <div className={cn(!isCollapsed && "hidden")}>{React.Children.toArray(children).map((child: any) => child.props.children[0])}</div>
+            <div className={cn(!isCollapsed && "hidden")}>
+                {React.Children.map(children as React.ReactElement, child => {
+                    if (React.isValidElement(child)) {
+                       const icon = getIcon(child);
+                       if(icon) return icon;
+                    }
+                    return null;
+                })}
+            </div>
         </div>
     );
 };
