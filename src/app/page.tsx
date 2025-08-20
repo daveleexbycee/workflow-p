@@ -19,35 +19,22 @@ export default function Home() {
       </header>
 
       <main className="flex-1">
-        <section className="py-20 md:py-28 lg:py-32">
-          <div className="container grid grid-cols-1 md:grid-cols-2 gap-10 items-center">
-            <div className="space-y-6">
-              <h1 className="text-4xl md:text-5xl font-bold tracking-tighter">
+        <section className="py-24 md:py-32 lg:py-40">
+          <div className="container flex flex-col items-center text-center">
+            <div className="space-y-6 max-w-3xl">
+              <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tighter">
                 Streamline Your Project Management
               </h1>
-              <p className="max-w-xl text-lg text-muted-foreground">
+              <p className="max-w-2xl mx-auto text-lg text-muted-foreground">
                 WorkFlow helps you manage client projects, track progress, and
                 share updates seamlessly. Focus on the work that matters, not
                 the paperwork.
               </p>
-              <div className="flex flex-col sm:flex-row gap-4">
+              <div className="flex flex-col sm:flex-row gap-4 justify-center">
                 <Button asChild size="lg">
                   <Link href="/login">Get Started</Link>
                 </Button>
-                <Button asChild variant="outline" size="lg">
-                  <Link href="/projects/proj-001">View Demo Project</Link>
-                </Button>
               </div>
-            </div>
-            <div>
-              <Image
-                src="https://placehold.co/600x400.png"
-                width={600}
-                height={400}
-                alt="Project Dashboard"
-                className="rounded-lg shadow-xl"
-                data-ai-hint="app user interface"
-              />
             </div>
           </div>
         </section>
