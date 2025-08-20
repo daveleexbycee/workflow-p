@@ -1,16 +1,18 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import { PlusCircle, MoreHorizontal, Search, Trash2, FilePen, X } from 'lucide-react';
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { collection, getDocs, addDoc, updateDoc, deleteDoc, doc, query, where, getDoc } from 'firebase/firestore';
 
-import { clients as initialClients, projects } from '@/lib/data';
-import type { Client } from '@/lib/types';
+
+import type { Client, Project } from '@/lib/types';
+import { db } from '@/lib/firebase';
 
 import { Button } from '@/components/ui/button';
 import {
@@ -65,6 +67,7 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { useToast } from '@/hooks/use-toast';
+import { Skeleton } from '@/components/ui/skeleton';
 
 const clientFormSchema = z.object({
   name: z.string().min(2, "Name must be at least 2 characters."),
@@ -159,20 +162,59 @@ const ClientForm = ({ client, onSubmit, onCancel }: { client?: Client, onSubmit:
     )
 }
 
+const TableSkeleton = () => (
+    <TableRow>
+        <TableCell className="hidden sm:table-cell">
+            <Skeleton className="aspect-square rounded-md h-[64px] w-[64px]" />
+        </TableCell>
+        <TableCell><Skeleton className="h-5 w-32" /></TableCell>
+        <TableCell><Skeleton className="h-5 w-24" /></TableCell>
+        <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-10" /></TableCell>
+        <TableCell className="hidden md:table-cell"><Skeleton className="h-5 w-28" /></TableCell>
+        <TableCell><Skeleton className="h-8 w-8" /></TableCell>
+    </TableRow>
+)
+
 export default function Dashboard() {
     const router = useRouter();
     const { toast } = useToast();
     const [searchTerm, setSearchTerm] = useState('');
-    const [clients, setClients] = useState<Client[]>(initialClients);
+    const [clients, setClients] = useState<Client[]>([]);
+    const [clientProjectsCount, setClientProjectsCount] = useState<Record<string, number>>({});
+    const [isLoading, setIsLoading] = useState(true);
 
     const [isAddDialogOpen, setAddDialogOpen] = useState(false);
     const [isEditDialogOpen, setEditDialogOpen] = useState(false);
     const [isDeleteDialogOpen, setDeleteDialogOpen] = useState(false);
     const [selectedClient, setSelectedClient] = useState<Client | null>(null);
 
-    const getClientProjects = (clientId: string) => {
-        return projects.filter(p => p.clientId === clientId);
-    }
+    const fetchClients = async () => {
+        setIsLoading(true);
+        try {
+            const querySnapshot = await getDocs(collection(db, "clients"));
+            const clientsData = querySnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Client));
+            setClients(clientsData);
+
+            // Fetch project counts for each client
+            const counts: Record<string, number> = {};
+            for (const client of clientsData) {
+                const projectsQuery = query(collection(db, 'projects'), where('clientId', '==', client.id));
+                const projectsSnapshot = await getDocs(projectsQuery);
+                counts[client.id] = projectsSnapshot.size;
+            }
+            setClientProjectsCount(counts);
+
+        } catch (error) {
+            console.error("Error fetching clients:", error);
+            toast({ title: "Error", description: "Could not fetch clients.", variant: "destructive" });
+        } finally {
+            setIsLoading(false);
+        }
+    };
+    
+    useEffect(() => {
+        fetchClients();
+    }, []);
     
     const filteredClients = clients.filter(client => 
         client.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -180,36 +222,58 @@ export default function Dashboard() {
         client.location.toLowerCase().includes(searchTerm.toLowerCase())
     );
 
-    const handleAddClient = (values: ClientFormValues) => {
-        const newClient: Client = {
-            id: `client-${Date.now()}`,
-            ...values,
-            avatarUrl: values.avatarUrl || 'https://placehold.co/100x100.png',
-        };
-        setClients(prev => [...prev, newClient]);
-        setAddDialogOpen(false);
-        toast({ title: 'Client Added', description: `${newClient.name} has been successfully added.` });
+    const handleAddClient = async (values: ClientFormValues) => {
+        const newClientData = { ...values, avatarUrl: values.avatarUrl || 'https://placehold.co/100x100.png' };
+        try {
+            await addDoc(collection(db, 'clients'), newClientData);
+            setAddDialogOpen(false);
+            toast({ title: 'Client Added', description: `${values.name} has been successfully added.` });
+            fetchClients(); // Re-fetch to get the latest data
+        } catch (error) {
+            console.error("Error adding client: ", error);
+            toast({ title: "Error", description: "Failed to add client.", variant: "destructive" });
+        }
     };
 
-    const handleEditClient = (values: ClientFormValues) => {
+    const handleEditClient = async (values: ClientFormValues) => {
         if (!selectedClient) return;
-        const updatedClient: Client = {
-            ...selectedClient,
-            ...values,
-            avatarUrl: values.avatarUrl || 'https://placehold.co/100x100.png',
-        };
-        setClients(prev => prev.map(c => c.id === selectedClient.id ? updatedClient : c));
-        setEditDialogOpen(false);
-        setSelectedClient(null);
-        toast({ title: 'Client Updated', description: `${updatedClient.name} has been successfully updated.` });
+        const clientRef = doc(db, 'clients', selectedClient.id);
+        const updatedData = { ...values, avatarUrl: values.avatarUrl || 'https://placehold.co/100x100.png' };
+        try {
+            await updateDoc(clientRef, updatedData);
+            setEditDialogOpen(false);
+            setSelectedClient(null);
+            toast({ title: 'Client Updated', description: `${values.name} has been successfully updated.` });
+            fetchClients(); // Re-fetch
+        } catch (error) {
+            console.error("Error updating client: ", error);
+            toast({ title: "Error", description: "Failed to update client.", variant: "destructive" });
+        }
     };
 
-    const handleDeleteClient = () => {
+    const handleDeleteClient = async () => {
         if (!selectedClient) return;
-        setClients(prev => prev.filter(c => c.id !== selectedClient.id));
-        setDeleteDialogOpen(false);
-        toast({ title: 'Client Deleted', description: `${selectedClient.name} has been deleted.`, variant: 'destructive' });
-        setSelectedClient(null);
+        try {
+            await deleteDoc(doc(db, 'clients', selectedClient.id));
+            setDeleteDialogOpen(false);
+            toast({ title: 'Client Deleted', description: `${selectedClient.name} has been deleted.`, variant: 'destructive' });
+            fetchClients(); // Re-fetch
+            setSelectedClient(null);
+        } catch (error) {
+             console.error("Error deleting client: ", error);
+            toast({ title: "Error", description: "Failed to delete client.", variant: "destructive" });
+        }
+    };
+    
+    const handleRowClick = async (clientId: string) => {
+        const projectsQuery = query(collection(db, 'projects'), where('clientId', '==', clientId));
+        const projectsSnapshot = await getDocs(projectsQuery);
+        if (!projectsSnapshot.empty) {
+            const firstProject = projectsSnapshot.docs[0];
+            router.push(`/dashboard/projects/${firstProject.id}`);
+        } else {
+            toast({ title: 'No Projects', description: 'This client does not have any projects yet.' });
+        }
     };
 
     const openEditDialog = (client: Client, e: React.MouseEvent) => {
@@ -276,10 +340,14 @@ export default function Dashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredClients.map((client) => {
-                  const clientProjects = getClientProjects(client.id);
-                  return (
-                    <TableRow key={client.id} onClick={() => clientProjects[0] && router.push(`/dashboard/projects/${clientProjects[0]?.id}`)} className="cursor-pointer">
+                {isLoading ? (
+                    <>
+                        <TableSkeleton />
+                        <TableSkeleton />
+                        <TableSkeleton />
+                    </>
+                ) : filteredClients.map((client) => (
+                    <TableRow key={client.id} onClick={() => handleRowClick(client.id)} className="cursor-pointer">
                       <TableCell className="hidden sm:table-cell">
                         <Image
                           alt="Client logo"
@@ -295,7 +363,7 @@ export default function Dashboard() {
                         <Badge variant="outline">{client.projectType}</Badge>
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
-                        {clientProjects.length}
+                        {clientProjectsCount[client.id] ?? 0}
                       </TableCell>
                       <TableCell className="hidden md:table-cell">
                         {client.location}
@@ -315,7 +383,7 @@ export default function Dashboard() {
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
                             <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); if (clientProjects[0]) router.push(`/dashboard/projects/${clientProjects[0]?.id}`)}}>View Project</DropdownMenuItem>
+                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); handleRowClick(client.id);}}>View Projects</DropdownMenuItem>
                             <DropdownMenuItem onClick={(e) => openEditDialog(client, e)}>
                                 <FilePen className="mr-2 h-4 w-4"/> Edit
                             </DropdownMenuItem>
@@ -326,8 +394,7 @@ export default function Dashboard() {
                         </DropdownMenu>
                       </TableCell>
                     </TableRow>
-                  );
-                })}
+                  ))}
               </TableBody>
             </Table>
           </CardContent>
@@ -390,5 +457,3 @@ export default function Dashboard() {
     </>
   );
 }
-
-    

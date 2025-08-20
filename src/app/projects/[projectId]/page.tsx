@@ -1,6 +1,8 @@
+
+'use client';
+
 import Image from 'next/image';
 import { notFound } from 'next/navigation';
-import { projects, clients } from '@/lib/data';
 import {
   Card,
   CardContent,
@@ -23,19 +25,97 @@ import { CheckCircle, Circle, Construction, Calendar, Image as ImageIcon } from 
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
+import { useEffect, useState } from 'react';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import type { Client, Project } from '@/lib/types';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function PublicProjectPage({
   params,
 }: {
   params: { projectId: string };
 }) {
-  const project = projects.find((p) => p.id === params.projectId);
+    const [project, setProject] = useState<Project | null>(null);
+    const [client, setClient] = useState<Client | null>(null);
+    const [isLoading, setIsLoading] = useState(true);
 
-  if (!project) {
-    notFound();
+    useEffect(() => {
+        const fetchProjectData = async () => {
+            setIsLoading(true);
+            try {
+                const projectDocRef = doc(db, 'projects', params.projectId);
+                const projectDoc = await getDoc(projectDocRef);
+
+                if (!projectDoc.exists()) {
+                    notFound();
+                    return;
+                }
+
+                const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
+                setProject(projectData);
+
+                if (projectData.clientId) {
+                    const clientDocRef = doc(db, 'clients', projectData.clientId);
+                    const clientDoc = await getDoc(clientDocRef);
+                    if (clientDoc.exists()) {
+                        setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
+                    } else {
+                        throw new Error("Client not found");
+                    }
+                }
+            } catch (error) {
+                console.error("Error fetching project data: ", error);
+                notFound();
+            } finally {
+                setIsLoading(false);
+            }
+        };
+
+        if (params.projectId) {
+            fetchProjectData();
+        }
+    }, [params.projectId]);
+
+  if (isLoading) {
+    return (
+        <div className="min-h-screen bg-muted/40">
+            <header className="bg-card border-b p-4 sticky top-0 z-20">
+                <div className="container mx-auto flex justify-between items-center">
+                    <Logo />
+                    <div className="text-right space-y-1">
+                        <Skeleton className="h-5 w-24" />
+                        <Skeleton className="h-4 w-32" />
+                    </div>
+                </div>
+            </header>
+            <main className="container mx-auto p-4 sm:p-6 lg:p-8 space-y-8">
+                 <Card>
+                    <CardHeader>
+                        <Skeleton className="h-8 w-3/4 mb-2" />
+                        <Skeleton className="h-5 w-full" />
+                    </CardHeader>
+                    <CardContent>
+                        <Skeleton className="h-4 w-1/4 mb-2" />
+                        <Skeleton className="h-4 w-full" />
+                    </CardContent>
+                </Card>
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start">
+                    <div className="lg:col-span-2 space-y-8">
+                        <Card><CardContent className="p-6"><Skeleton className="h-48 w-full" /></CardContent></Card>
+                        <Card><CardContent className="p-6"><Skeleton className="h-48 w-full" /></CardContent></Card>
+                    </div>
+                     <div className="space-y-8">
+                        <Card><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>
+                        <Card><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>
+                    </div>
+                </div>
+            </main>
+        </div>
+    );
   }
-  const client = clients.find((c) => c.id === project.clientId);
-  if (!client) {
+
+  if (!project || !client) {
     notFound();
   }
 

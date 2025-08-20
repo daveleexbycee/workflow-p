@@ -1,9 +1,8 @@
 'use client';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { projects, clients } from '@/lib/data';
-import type { Milestone, Material, Project } from '@/lib/types';
+import type { Milestone, Material, Project, Client } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -30,8 +29,11 @@ import {
   Share2,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { doc, getDoc } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
+import { Skeleton } from '@/components/ui/skeleton';
 
-const ProjectOverview = ({ project, client }: { project: Project; client: any }) => {
+const ProjectOverview = ({ project, client }: { project: Project; client: Client }) => {
   return (
     <Card>
       <CardHeader>
@@ -236,15 +238,71 @@ const SharingSettings = ({ project }: { project: Project }) => {
 }
 
 export default function ProjectPage({ params }: { params: { projectId: string } }) {
-  const project = projects.find((p) => p.id === params.projectId);
+  const [project, setProject] = useState<Project | null>(null);
+  const [client, setClient] = useState<Client | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const { toast } = useToast();
+  
+  useEffect(() => {
+    const fetchProjectData = async () => {
+      setIsLoading(true);
+      try {
+        const projectDocRef = doc(db, 'projects', params.projectId);
+        const projectDoc = await getDoc(projectDocRef);
 
-  if (!project) {
-    notFound();
+        if (!projectDoc.exists()) {
+          notFound();
+          return;
+        }
+
+        const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
+        setProject(projectData);
+
+        if (projectData.clientId) {
+          const clientDocRef = doc(db, 'clients', projectData.clientId);
+          const clientDoc = await getDoc(clientDocRef);
+          if (clientDoc.exists()) {
+            setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
+          } else {
+            throw new Error("Client not found");
+          }
+        }
+      } catch (error) {
+        console.error("Error fetching project data: ", error);
+        toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
+        notFound();
+      } finally {
+        setIsLoading(false);
+      }
+    };
+
+    if (params.projectId) {
+      fetchProjectData();
+    }
+  }, [params.projectId, toast]);
+
+  if (isLoading) {
+    return (
+        <div className="space-y-6">
+             <Skeleton className="h-6 w-40" />
+             <div className="space-y-2">
+                 <Skeleton className="h-8 w-1/2" />
+                 <Skeleton className="h-5 w-1/3" />
+             </div>
+             <Skeleton className="h-10 w-full" />
+             <Card>
+                <CardHeader><Skeleton className="h-7 w-48" /></CardHeader>
+                <CardContent className="space-y-4">
+                    <Skeleton className="h-24 w-full" />
+                    <Skeleton className="h-24 w-full" />
+                </CardContent>
+             </Card>
+        </div>
+    );
   }
 
-  const client = clients.find((c) => c.id === project.clientId);
-  if (!client) {
-    notFound();
+  if (!project || !client) {
+    return notFound();
   }
 
   return (

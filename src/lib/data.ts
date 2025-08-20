@@ -1,3 +1,7 @@
+// This file is no longer in use for providing data, 
+// as the application now fetches live data from Firebase Firestore.
+// It is kept for reference purposes.
+
 import type { Client, Project } from './types';
 
 export const clients: Client[] = [
