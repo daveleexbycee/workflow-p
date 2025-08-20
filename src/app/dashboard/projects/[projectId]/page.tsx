@@ -1,7 +1,8 @@
+
 'use client';
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
-import { notFound } from 'next/navigation';
+import { notFound, useParams } from 'next/navigation';
 import type { Milestone, Material, Project, Client } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -237,7 +238,9 @@ const SharingSettings = ({ project }: { project: Project }) => {
   )
 }
 
-export default function ProjectPage({ params }: { params: { projectId: string } }) {
+export default function ProjectPage() {
+  const params = useParams();
+  const projectId = params.projectId as string;
   const [project, setProject] = useState<Project | null>(null);
   const [client, setClient] = useState<Client | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -245,9 +248,10 @@ export default function ProjectPage({ params }: { params: { projectId: string } 
   
   useEffect(() => {
     const fetchProjectData = async () => {
+      if (!projectId) return;
       setIsLoading(true);
       try {
-        const projectDocRef = doc(db, 'projects', params.projectId);
+        const projectDocRef = doc(db, 'projects', projectId);
         const projectDoc = await getDoc(projectDocRef);
 
         if (!projectDoc.exists()) {
@@ -276,10 +280,8 @@ export default function ProjectPage({ params }: { params: { projectId: string } 
       }
     };
 
-    if (params.projectId) {
-      fetchProjectData();
-    }
-  }, [params.projectId, toast]);
+    fetchProjectData();
+  }, [projectId, toast]);
 
   if (isLoading) {
     return (
@@ -343,3 +345,5 @@ export default function ProjectPage({ params }: { params: { projectId: string } 
     </div>
   );
 }
+
+    
