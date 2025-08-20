@@ -111,7 +111,7 @@ export default function PublicProjectPage({
                     <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                         {project.milestones.flatMap(m => m.media).map(media => (
                             <a key={media.id} href={media.url} target="_blank" rel="noopener noreferrer" className="group relative aspect-video block w-full overflow-hidden rounded-lg">
-                                <Image src={media.url} alt={media.name} fill className="object-cover transition-transform group-hover:scale-105" data-ai-hint="construction abstract" />
+                                <Image src={media.url} alt={media.name} fill className="object-cover transition-transform group-hover:scale-105" data-ai-hint="construction architecture" />
                                 <div className="absolute inset-0 bg-black/40 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
                                     <ImageIcon className="h-8 w-8 text-white" />
                                 </div>

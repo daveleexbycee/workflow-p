@@ -101,15 +101,15 @@ export default function Dashboard() {
               {filteredClients.map((client) => {
                 const clientProjects = getClientProjects(client.id);
                 return (
-                  <TableRow key={client.id}>
+                  <TableRow key={client.id} onClick={() => clientProjects[0] && router.push(`/dashboard/projects/${clientProjects[0]?.id}`)} className="cursor-pointer">
                     <TableCell className="hidden sm:table-cell">
                       <Image
-                        alt="Client avatar"
+                        alt="Client logo"
                         className="aspect-square rounded-md object-cover"
                         height="64"
                         src={client.avatarUrl}
                         width="64"
-                        data-ai-hint="logo"
+                        data-ai-hint="logo company"
                       />
                     </TableCell>
                     <TableCell className="font-medium">{client.name}</TableCell>
@@ -129,6 +129,7 @@ export default function Dashboard() {
                             aria-haspopup="true"
                             size="icon"
                             variant="ghost"
+                            onClick={(e) => e.stopPropagation()}
                           >
                             <MoreHorizontal className="h-4 w-4" />
                             <span className="sr-only">Toggle menu</span>
@@ -136,7 +137,7 @@ export default function Dashboard() {
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
                           <DropdownMenuLabel>Actions</DropdownMenuLabel>
-                          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); router.push(`/dashboard/projects/${clientProjects[0]?.id}`)}}>View Project</DropdownMenuItem>
+                          <DropdownMenuItem onClick={(e) => { e.stopPropagation(); if (clientProjects[0]) router.push(`/dashboard/projects/${clientProjects[0]?.id}`)}}>View Project</DropdownMenuItem>
                           <DropdownMenuItem>Edit</DropdownMenuItem>
                           <DropdownMenuItem className="text-destructive">
                             Delete

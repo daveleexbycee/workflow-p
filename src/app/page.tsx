@@ -46,7 +46,7 @@ export default function Home() {
                 height={400}
                 alt="Project Dashboard"
                 className="rounded-lg shadow-xl"
-                data-ai-hint="dashboard project management"
+                data-ai-hint="app user interface"
               />
             </div>
           </div>
