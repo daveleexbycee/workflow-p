@@ -34,7 +34,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, arrayUnion, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -194,7 +194,7 @@ const CommentManager = ({ project, onProjectUpdate }: { project: Project; onProj
         if (!newComment.trim()) return;
 
         const comment: Comment = {
-            id: `com-${Date.now()}`,
+            id: `com-${Date.now()}-${Math.random()}`,
             text: newComment,
             author: 'Admin',
             authorName: 'Project Manager',
@@ -206,7 +206,7 @@ const CommentManager = ({ project, onProjectUpdate }: { project: Project; onProj
             await updateDoc(projectRef, {
                 comments: arrayUnion(comment)
             });
-            onProjectUpdate({ comments: [...(project.comments || []), comment] });
+            // onProjectUpdate is handled by the real-time listener now
             setNewComment("");
             toast({ title: 'Comment Added' });
         } catch (error) {
@@ -369,43 +369,40 @@ export default function ProjectPage() {
   const { toast } = useToast();
   
   useEffect(() => {
-    const fetchProjectData = async () => {
-        if (!projectId) return;
-        setIsLoading(true);
-        try {
-          const projectDocRef = doc(db, 'projects', projectId);
-          const projectDoc = await getDoc(projectDocRef);
+    if (!projectId) return;
+
+    const projectDocRef = doc(db, 'projects', projectId);
     
-          if (!projectDoc.exists()) {
+    const unsubscribe = onSnapshot(projectDocRef, async (projectDoc) => {
+        if (!projectDoc.exists()) {
             notFound();
             return;
-          }
-    
-          const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
-          setProject(projectData);
-    
-          if (projectData.clientId) {
-            const clientDocRef = doc(db, 'clients', projectData.clientId);
-            const clientDoc = await getDoc(clientDocRef);
-            if (clientDoc.exists()) {
-              setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
-            } else {
-              throw new Error("Client not found");
-            }
-          }
-        } catch (error) {
-          console.error("Error fetching project data: ", error);
-          toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
-          notFound();
-        } finally {
-          setIsLoading(false);
         }
-      };
-    
-    if (projectId) {
-      fetchProjectData();
-    }
-  }, [projectId, toast]);
+
+        const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
+        setProject(projectData);
+
+        if (projectData.clientId) {
+            if (!client || client.id !== projectData.clientId) {
+                const clientDocRef = doc(db, 'clients', projectData.clientId);
+                const clientDoc = await getDoc(clientDocRef);
+                if (clientDoc.exists()) {
+                    setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
+                } else {
+                    toast({ title: 'Error', description: 'Associated client not found.', variant: 'destructive' });
+                }
+            }
+        }
+        setIsLoading(false);
+    }, (error) => {
+        console.error("Error fetching project data: ", error);
+        toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
+        notFound();
+    });
+
+    return () => unsubscribe();
+}, [projectId, toast, client]);
+
 
   const handleProjectUpdate = (data: Partial<Project>) => {
     if(project) {
@@ -415,7 +412,7 @@ export default function ProjectPage() {
 
   if (isLoading) {
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 p-8">
              <Skeleton className="h-6 w-40" />
              <div className="space-y-2">
                  <Skeleton className="h-8 w-1/2" />
@@ -438,7 +435,7 @@ export default function ProjectPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 p-8">
       <Link
         href={`/dashboard/clients/${project.clientId}`}
         className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"

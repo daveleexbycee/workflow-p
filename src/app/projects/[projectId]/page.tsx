@@ -80,7 +80,7 @@ const PasswordProtect = ({ onPasswordSubmit }: { onPasswordSubmit: (password: st
     )
 }
 
-const PublicComments = ({ project, onCommentAdded }: { project: Project; onCommentAdded: (comment: Comment) => void }) => {
+const PublicComments = ({ project }: { project: Project }) => {
     const [name, setName] = useState('');
     const [commentText, setCommentText] = useState('');
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -95,7 +95,7 @@ const PublicComments = ({ project, onCommentAdded }: { project: Project; onComme
         setIsSubmitting(true);
 
         const newComment: Comment = {
-            id: `com-${Date.now()}`,
+            id: `com-${Date.now()}-${Math.random()}`,
             author: 'Client',
             authorName: name,
             text: commentText,
@@ -107,8 +107,9 @@ const PublicComments = ({ project, onCommentAdded }: { project: Project; onComme
             await updateDoc(projectRef, {
                 comments: arrayUnion(newComment)
             });
-            onCommentAdded(newComment);
+            // State is updated by the real-time listener
             setCommentText('');
+            // Do not clear name, user might want to post again
             toast({ title: 'Comment Submitted!', description: 'Thank you for your feedback.' });
         } catch (error) {
             console.error("Error adding comment:", error);
@@ -175,7 +176,7 @@ const PublicComments = ({ project, onCommentAdded }: { project: Project; onComme
                             />
                          </div>
                     </div>
-                    <Button type="submit" className="w-full" disabled={isSubmitting}>
+                    <Button type="submit" className="w-full" disabled={isSubmitting || !name.trim() || !commentText.trim()}>
                         {isSubmitting ? 'Submitting...' : 'Submit Comment'}
                     </Button>
                 </form>
@@ -261,15 +262,6 @@ export default function PublicProjectPage() {
             }
         }
         return false;
-    };
-    
-    const handleCommentAdded = (newComment: Comment) => {
-        if (project) {
-            setProject(prev => ({
-                ...prev!,
-                comments: [...(prev!.comments || []), newComment]
-            }));
-        }
     };
 
   if (isLoading) {
@@ -369,9 +361,9 @@ export default function PublicProjectPage() {
                           <Calendar className="h-4 w-4" />
                           <span>{milestone.startDate} - {milestone.endDate}</span>
                         </div>
-                        <p>
+                        <div>
                           <Badge variant={milestone.status === 'Completed' ? 'default' : 'secondary'} className="mt-2">{milestone.status}</Badge>
-                        </p>
+                        </div>
                       </div>
                     </div>
                   ))}
@@ -446,7 +438,7 @@ export default function PublicProjectPage() {
         </div>
         
          {/* Comments Section */}
-         <PublicComments project={project} onCommentAdded={handleCommentAdded}/>
+         <PublicComments project={project}/>
       </main>
       <footer className="text-center p-4 text-sm text-muted-foreground border-t bg-card">
         <p>&copy; {new Date().getFullYear()} WorkFlow. All rights reserved.</p>
