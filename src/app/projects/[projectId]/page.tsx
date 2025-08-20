@@ -2,7 +2,7 @@
 'use client';
 
 import Image from 'next/image';
-import { notFound, useSearchParams, useRouter } from 'next/navigation';
+import { notFound, useParams, useRouter } from 'next/navigation';
 import {
   Card,
   CardContent,
@@ -90,11 +90,9 @@ const PasswordProtect = ({ projectId }: { projectId: string }) => {
     )
 }
 
-export default function PublicProjectPage({
-  params,
-}: {
-  params: { projectId: string };
-}) {
+export default function PublicProjectPage() {
+    const params = useParams();
+    const projectId = params.projectId as string;
     const [project, setProject] = useState<Project | null>(null);
     const [client, setClient] = useState<Client | null>(null);
     const [isLoading, setIsLoading] = useState(true);
@@ -102,9 +100,10 @@ export default function PublicProjectPage({
 
     useEffect(() => {
         const fetchProjectData = async () => {
+            if (!projectId) return;
             setIsLoading(true);
             try {
-                const projectDocRef = doc(db, 'projects', params.projectId);
+                const projectDocRef = doc(db, 'projects', projectId);
                 const projectDoc = await getDoc(projectDocRef);
 
                 if (!projectDoc.exists()) {
@@ -149,10 +148,8 @@ export default function PublicProjectPage({
             }
         };
 
-        if (params.projectId) {
-            fetchProjectData();
-        }
-    }, [params.projectId]);
+        fetchProjectData();
+    }, [projectId]);
 
   if (isLoading) {
     return (
@@ -357,3 +354,5 @@ export default function PublicProjectPage({
     </div>
   );
 }
+
+    
