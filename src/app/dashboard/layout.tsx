@@ -8,6 +8,7 @@ import {
   Users,
   LogOut,
   PanelLeft,
+  Search,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 
@@ -25,6 +26,8 @@ import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { ThemeToggle } from "@/components/ui/theme-toggle";
 
 const SidebarItemLink = ({
   href,
@@ -78,10 +81,17 @@ export default function DashboardLayout({
         </Sidebar>
         <SidebarInset>
             <header className="flex h-16 items-center justify-between p-4 border-b bg-card">
-                <SidebarTrigger>
-                    <PanelLeft />
-                </SidebarTrigger>
                 <div className="flex items-center gap-4">
+                    <SidebarTrigger>
+                        <PanelLeft />
+                    </SidebarTrigger>
+                    <div className="relative hidden md:block">
+                        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                        <Input placeholder="Search..." className="pl-8 w-full" />
+                    </div>
+                </div>
+                <div className="flex items-center gap-4">
+                  <ThemeToggle />
                   <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                       <Button variant="ghost" className="relative h-8 w-8 rounded-full">
