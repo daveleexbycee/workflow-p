@@ -115,36 +115,36 @@ export default function ClientProjectsPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [isAddProjectDialogOpen, setAddProjectDialogOpen] = useState(false);
 
-  const fetchClientAndProjects = async () => {
-    if (!clientId) return;
-    setIsLoading(true);
-    try {
-      // Fetch client details
-      const clientDocRef = doc(db, 'clients', clientId);
-      const clientDoc = await getDoc(clientDocRef);
-      if (!clientDoc.exists()) {
-        notFound();
-        return;
-      }
-      setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
-
-      // Fetch projects for the client
-      const projectsQuery = query(collection(db, 'projects'), where('clientId', '==', clientId));
-      const projectsSnapshot = await getDocs(projectsQuery);
-      const projectsData = projectsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
-      setProjects(projectsData);
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      toast({ title: "Error", description: "Could not fetch client data.", variant: "destructive" });
-      notFound();
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
+    const fetchClientAndProjects = async () => {
+        if (!clientId) return;
+        setIsLoading(true);
+        try {
+          // Fetch client details
+          const clientDocRef = doc(db, 'clients', clientId);
+          const clientDoc = await getDoc(clientDocRef);
+          if (!clientDoc.exists()) {
+            notFound();
+            return;
+          }
+          setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
+    
+          // Fetch projects for the client
+          const projectsQuery = query(collection(db, 'projects'), where('clientId', '==', clientId));
+          const projectsSnapshot = await getDocs(projectsQuery);
+          const projectsData = projectsSnapshot.docs.map(doc => ({ id: doc.id, ...doc.data() } as Project));
+          setProjects(projectsData);
+        } catch (error) {
+          console.error("Error fetching data:", error);
+          toast({ title: "Error", description: "Could not fetch client data.", variant: "destructive" });
+          notFound();
+        } finally {
+          setIsLoading(false);
+        }
+      };
+    
     fetchClientAndProjects();
-  }, [clientId]);
+  }, [clientId, toast]);
   
   const handleAddProject = async (values: ProjectFormValues) => {
     if (!clientId) return;
@@ -156,6 +156,7 @@ export default function ClientProjectsPage() {
         progress: 0,
         materials: [],
         milestones: [],
+        comments: [],
         isPasswordProtected: false,
     };
 
@@ -268,4 +269,3 @@ export default function ClientProjectsPage() {
     </>
   );
 }
-

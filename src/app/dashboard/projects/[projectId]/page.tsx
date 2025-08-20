@@ -3,7 +3,7 @@
 import { useState, useMemo, useEffect } from 'react';
 import Link from 'next/link';
 import { notFound, useParams } from 'next/navigation';
-import type { Milestone, Material, Project, Client } from '@/lib/types';
+import type { Milestone, Material, Project, Client, Comment } from '@/lib/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -13,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from '@/components/ui/chart';
 import {
   Bar,
@@ -29,11 +30,15 @@ import {
   Trash2,
   Share2,
   Save,
+  Send,
+  MessageSquare,
 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { doc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { formatDistanceToNow } from 'date-fns';
 
 const ProjectOverview = ({ project, client }: { project: Project; client: Client }) => {
   return (
@@ -180,6 +185,96 @@ const MaterialManager = ({ materials }: { materials: Material[] }) => {
   );
 };
 
+const CommentManager = ({ project, onProjectUpdate }: { project: Project; onProjectUpdate: (data: Partial<Project>) => void }) => {
+    const [newComment, setNewComment] = useState("");
+    const { toast } = useToast();
+
+    const handleAddComment = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!newComment.trim()) return;
+
+        const comment: Comment = {
+            id: `com-${Date.now()}`,
+            text: newComment,
+            author: 'Admin',
+            authorName: 'Project Manager',
+            createdAt: new Date().toISOString(),
+        };
+
+        try {
+            const projectRef = doc(db, 'projects', project.id);
+            await updateDoc(projectRef, {
+                comments: arrayUnion(comment)
+            });
+            onProjectUpdate({ comments: [...(project.comments || []), comment] });
+            setNewComment("");
+            toast({ title: 'Comment Added' });
+        } catch (error) {
+            console.error("Error adding comment:", error);
+            toast({ title: 'Error', description: 'Failed to add comment.', variant: 'destructive' });
+        }
+    };
+    
+    const sortedComments = useMemo(() => {
+        return [...(project.comments || [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }, [project.comments]);
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Project Comments</CardTitle>
+                <CardDescription>View and add comments to keep the client updated.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <div className="space-y-6">
+                    <form onSubmit={handleAddComment} className="flex items-start gap-4">
+                        <Avatar>
+                            <AvatarImage src="https://placehold.co/100x100.png" alt="@admin" />
+                            <AvatarFallback>A</AvatarFallback>
+                        </Avatar>
+                        <div className="flex-1 space-y-2">
+                             <Textarea
+                                placeholder="Write an update for the client..."
+                                value={newComment}
+                                onChange={(e) => setNewComment(e.target.value)}
+                                className="min-h-[60px]"
+                            />
+                            <Button type="submit" size="sm" disabled={!newComment.trim()}>
+                                <Send className="mr-2 h-4 w-4" /> Post Comment
+                            </Button>
+                        </div>
+                    </form>
+                    <div className="space-y-4">
+                        {sortedComments.map(comment => (
+                            <div key={comment.id} className="flex items-start gap-4">
+                                <Avatar className={comment.author === 'Client' ? 'border-2 border-primary' : ''}>
+                                     <AvatarImage src={`https://placehold.co/100x100.png?text=${comment.authorName.charAt(0)}`} alt={comment.authorName} />
+                                     <AvatarFallback>{comment.authorName.charAt(0)}</AvatarFallback>
+                                </Avatar>
+                                <div className="flex-1 p-3 rounded-lg bg-muted/50">
+                                    <div className="flex items-center justify-between">
+                                        <p className="font-semibold">{comment.authorName}</p>
+                                        <p className="text-xs text-muted-foreground">
+                                            {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
+                                        </p>
+                                    </div>
+                                    <p className="text-sm text-foreground/80 mt-1">{comment.text}</p>
+                                </div>
+                            </div>
+                        ))}
+                         {sortedComments.length === 0 && (
+                            <div className="text-center py-8 text-muted-foreground">
+                                <MessageSquare className="mx-auto h-8 w-8 mb-2"/>
+                                No comments yet.
+                            </div>
+                         )}
+                    </div>
+                </div>
+            </CardContent>
+        </Card>
+    )
+}
+
 const SharingSettings = ({ project, onProjectUpdate }: { project: Project; onProjectUpdate: (data: Partial<Project>) => void }) => {
   const { toast } = useToast();
   const [isPasswordProtected, setIsPasswordProtected] = useState(project.isPasswordProtected);
@@ -273,42 +368,44 @@ export default function ProjectPage() {
   const [isLoading, setIsLoading] = useState(true);
   const { toast } = useToast();
   
-  const fetchProjectData = async () => {
-    if (!projectId) return;
-    setIsLoading(true);
-    try {
-      const projectDocRef = doc(db, 'projects', projectId);
-      const projectDoc = await getDoc(projectDocRef);
-
-      if (!projectDoc.exists()) {
-        notFound();
-        return;
-      }
-
-      const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
-      setProject(projectData);
-
-      if (projectData.clientId) {
-        const clientDocRef = doc(db, 'clients', projectData.clientId);
-        const clientDoc = await getDoc(clientDocRef);
-        if (clientDoc.exists()) {
-          setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
-        } else {
-          throw new Error("Client not found");
-        }
-      }
-    } catch (error) {
-      console.error("Error fetching project data: ", error);
-      toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
-      notFound();
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
   useEffect(() => {
-    fetchProjectData();
-  }, [projectId]);
+    const fetchProjectData = async () => {
+        if (!projectId) return;
+        setIsLoading(true);
+        try {
+          const projectDocRef = doc(db, 'projects', projectId);
+          const projectDoc = await getDoc(projectDocRef);
+    
+          if (!projectDoc.exists()) {
+            notFound();
+            return;
+          }
+    
+          const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
+          setProject(projectData);
+    
+          if (projectData.clientId) {
+            const clientDocRef = doc(db, 'clients', projectData.clientId);
+            const clientDoc = await getDoc(clientDocRef);
+            if (clientDoc.exists()) {
+              setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
+            } else {
+              throw new Error("Client not found");
+            }
+          }
+        } catch (error) {
+          console.error("Error fetching project data: ", error);
+          toast({ title: 'Error', description: 'Failed to fetch project data.', variant: 'destructive' });
+          notFound();
+        } finally {
+          setIsLoading(false);
+        }
+      };
+    
+    if (projectId) {
+      fetchProjectData();
+    }
+  }, [projectId, toast]);
 
   const handleProjectUpdate = (data: Partial<Project>) => {
     if(project) {
@@ -355,11 +452,12 @@ export default function ProjectPage() {
         <p className="text-muted-foreground">For {client.name}</p>
       </div>
 
-      <Tabs defaultValue="overview">
+      <Tabs defaultValue="overview" className="w-full">
         <TabsList>
           <TabsTrigger value="overview">Overview</TabsTrigger>
           <TabsTrigger value="milestones">Milestones</TabsTrigger>
           <TabsTrigger value="materials">Materials & Costs</TabsTrigger>
+          <TabsTrigger value="comments">Comments</TabsTrigger>
           <TabsTrigger value="sharing">Sharing</TabsTrigger>
         </TabsList>
         <TabsContent value="overview">
@@ -370,6 +468,9 @@ export default function ProjectPage() {
         </TabsContent>
         <TabsContent value="materials">
           <MaterialManager materials={project.materials} />
+        </TabsContent>
+        <TabsContent value="comments">
+            <CommentManager project={project} onProjectUpdate={handleProjectUpdate} />
         </TabsContent>
         <TabsContent value="sharing">
           <SharingSettings project={project} onProjectUpdate={handleProjectUpdate} />

@@ -9,6 +9,7 @@ import {
   CardDescription,
   CardHeader,
   CardTitle,
+  CardFooter
 } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import {
@@ -21,41 +22,30 @@ import {
   TableFooter,
 } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { CheckCircle, Circle, Construction, Calendar, Image as ImageIcon, LockKeyhole } from 'lucide-react';
+import { CheckCircle, Circle, Construction, Calendar, Image as ImageIcon, LockKeyhole, Send, MessageSquare } from 'lucide-react';
 import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Logo } from '@/components/logo';
-import { useEffect, useState } from 'react';
-import { doc, getDoc } from 'firebase/firestore';
+import { useEffect, useState, useMemo } from 'react';
+import { doc, getDoc, onSnapshot, updateDoc, arrayUnion } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
-import type { Client, Project } from '@/lib/types';
+import type { Client, Project, Comment } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Input } from '@/components/ui/input';
 import { useToast } from '@/hooks/use-toast';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { formatDistanceToNow } from 'date-fns';
 
-const PasswordProtect = ({ projectId }: { projectId: string }) => {
-    const router = useRouter();
-    const { toast } = useToast();
+const PasswordProtect = ({ onPasswordSubmit }: { onPasswordSubmit: (password: string) => Promise<boolean> }) => {
     const [password, setPassword] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const { toast } = useToast();
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         setIsLoading(true);
-        // This is a simplified check. In a real app, you'd want to verify this
-        // against a server-side endpoint to avoid exposing the password.
-        const projectDocRef = doc(db, 'projects', projectId);
-        const projectDoc = await getDoc(projectDocRef);
-        if (projectDoc.exists() && projectDoc.data().password === password) {
-            // Store a session token to keep the user "logged in" for this project
-            try {
-              sessionStorage.setItem(`project_${projectId}_token`, 'granted');
-              router.refresh(); // Refresh the page to show the content
-            } catch (error) {
-              console.error("Could not use sessionStorage", error)
-              toast({ title: 'Login failed', description: 'Could not save session. Please enable cookies/site data.', variant: 'destructive'})
-            }
-        } else {
+        const success = await onPasswordSubmit(password);
+        if (!success) {
             toast({ title: 'Incorrect Password', description: 'The password you entered is incorrect.', variant: 'destructive'})
         }
         setIsLoading(false);
@@ -90,6 +80,110 @@ const PasswordProtect = ({ projectId }: { projectId: string }) => {
     )
 }
 
+const PublicComments = ({ project, onCommentAdded }: { project: Project; onCommentAdded: (comment: Comment) => void }) => {
+    const [name, setName] = useState('');
+    const [commentText, setCommentText] = useState('');
+    const [isSubmitting, setIsSubmitting] = useState(false);
+    const { toast } = useToast();
+
+    const handleAddComment = async (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!name.trim() || !commentText.trim()) {
+            toast({ title: 'Missing Information', description: 'Please enter your name and a comment.', variant: 'destructive' });
+            return;
+        }
+        setIsSubmitting(true);
+
+        const newComment: Comment = {
+            id: `com-${Date.now()}`,
+            author: 'Client',
+            authorName: name,
+            text: commentText,
+            createdAt: new Date().toISOString(),
+        };
+
+        try {
+            const projectRef = doc(db, 'projects', project.id);
+            await updateDoc(projectRef, {
+                comments: arrayUnion(newComment)
+            });
+            onCommentAdded(newComment);
+            setCommentText('');
+            toast({ title: 'Comment Submitted!', description: 'Thank you for your feedback.' });
+        } catch (error) {
+            console.error("Error adding comment:", error);
+            toast({ title: 'Error', description: 'Could not submit your comment.', variant: 'destructive' });
+        } finally {
+            setIsSubmitting(false);
+        }
+    };
+
+    const sortedComments = useMemo(() => {
+        return [...(project.comments || [])].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    }, [project.comments]);
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Comments & Updates</CardTitle>
+                <CardDescription>View updates from the project manager and leave your comments.</CardDescription>
+            </CardHeader>
+            <CardContent>
+                <div className="space-y-6">
+                    {sortedComments.map(comment => (
+                        <div key={comment.id} className="flex items-start gap-4">
+                             <Avatar className={comment.author === 'Client' ? 'border-2 border-primary' : ''}>
+                                <AvatarImage src={`https://placehold.co/100x100.png?text=${comment.authorName.charAt(0)}`} alt={comment.authorName} />
+                                <AvatarFallback>{comment.authorName.charAt(0)}</AvatarFallback>
+                            </Avatar>
+                            <div className="flex-1 p-3 rounded-lg bg-muted/50">
+                                <div className="flex items-center justify-between">
+                                    <p className="font-semibold">{comment.authorName}</p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {formatDistanceToNow(new Date(comment.createdAt), { addSuffix: true })}
+                                    </p>
+                                </div>
+                                <p className="text-sm text-foreground/80 mt-1">{comment.text}</p>
+                            </div>
+                        </div>
+                    ))}
+                    {sortedComments.length === 0 && (
+                        <div className="text-center py-8 text-muted-foreground">
+                            <MessageSquare className="mx-auto h-8 w-8 mb-2"/>
+                            No comments yet. Be the first to leave one!
+                        </div>
+                     )}
+                </div>
+            </CardContent>
+            <CardFooter>
+                <form onSubmit={handleAddComment} className="w-full space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                         <div className="sm:col-span-1">
+                             <Input 
+                                placeholder="Your Name" 
+                                value={name}
+                                onChange={e => setName(e.target.value)}
+                                disabled={isSubmitting}
+                             />
+                         </div>
+                         <div className="sm:col-span-2">
+                             <Textarea 
+                                placeholder="Write a comment..." 
+                                value={commentText}
+                                onChange={e => setCommentText(e.target.value)}
+                                disabled={isSubmitting}
+                            />
+                         </div>
+                    </div>
+                    <Button type="submit" className="w-full" disabled={isSubmitting}>
+                        {isSubmitting ? 'Submitting...' : 'Submit Comment'}
+                    </Button>
+                </form>
+            </CardFooter>
+        </Card>
+    );
+};
+
 export default function PublicProjectPage() {
     const params = useParams();
     const projectId = params.projectId as string;
@@ -97,59 +191,86 @@ export default function PublicProjectPage() {
     const [client, setClient] = useState<Client | null>(null);
     const [isLoading, setIsLoading] = useState(true);
     const [isAuthorized, setIsAuthorized] = useState(false);
+    const { toast } = useToast();
 
     useEffect(() => {
-        const fetchProjectData = async () => {
-            if (!projectId) return;
-            setIsLoading(true);
-            try {
-                const projectDocRef = doc(db, 'projects', projectId);
-                const projectDoc = await getDoc(projectDocRef);
+        if (!projectId) return;
 
-                if (!projectDoc.exists()) {
-                    notFound();
-                    return;
-                }
+        const projectDocRef = doc(db, 'projects', projectId);
 
-                const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
-                setProject(projectData);
+        const unsubscribe = onSnapshot(projectDocRef, async (projectDoc) => {
+            if (!projectDoc.exists()) {
+                notFound();
+                return;
+            }
 
-                // Check for password protection
-                if (projectData.isPasswordProtected) {
-                    try {
-                        const token = sessionStorage.getItem(`project_${projectData.id}_token`);
-                        if (token === 'granted') {
-                            setIsAuthorized(true);
-                        } else {
-                            setIsAuthorized(false);
-                        }
-                    } catch (error) {
-                        console.error("Could not use sessionStorage", error);
-                        setIsAuthorized(false);
-                    }
-                } else {
-                    setIsAuthorized(true);
-                }
-
+            const projectData = { id: projectDoc.id, ...projectDoc.data() } as Project;
+            
+            // Fetch client only once
+            if (!client) {
                 if (projectData.clientId) {
                     const clientDocRef = doc(db, 'clients', projectData.clientId);
                     const clientDoc = await getDoc(clientDocRef);
                     if (clientDoc.exists()) {
                         setClient({ id: clientDoc.id, ...clientDoc.data() } as Client);
                     } else {
-                        throw new Error("Client not found");
+                         throw new Error("Client not found");
                     }
                 }
-            } catch (error) {
-                console.error("Error fetching project data: ", error);
-                notFound();
-            } finally {
-                setIsLoading(false);
             }
-        };
 
-        fetchProjectData();
-    }, [projectId]);
+            // Check auth status
+            let authorized = false;
+            if (projectData.isPasswordProtected) {
+                try {
+                    const token = sessionStorage.getItem(`project_${projectData.id}_token`);
+                    if (token === 'granted') {
+                        authorized = true;
+                    }
+                } catch (error) {
+                    console.error("Could not use sessionStorage", error);
+                    authorized = false;
+                }
+            } else {
+                authorized = true;
+            }
+
+            setProject(projectData);
+            setIsAuthorized(authorized);
+            setIsLoading(false);
+
+        }, (error) => {
+            console.error("Error fetching project data: ", error);
+            toast({ title: 'Error', description: 'Could not load project data.', variant: 'destructive' });
+            notFound();
+        });
+
+        return () => unsubscribe();
+    }, [projectId, toast, client]);
+
+    const handlePasswordSubmit = async (password: string): Promise<boolean> => {
+        if (project && project.password === password) {
+            try {
+              sessionStorage.setItem(`project_${project.id}_token`, 'granted');
+              setIsAuthorized(true);
+              return true;
+            } catch (error) {
+              console.error("Could not use sessionStorage", error)
+              toast({ title: 'Login failed', description: 'Could not save session. Please enable cookies/site data.', variant: 'destructive'})
+              return false;
+            }
+        }
+        return false;
+    };
+    
+    const handleCommentAdded = (newComment: Comment) => {
+        if (project) {
+            setProject(prev => ({
+                ...prev!,
+                comments: [...(prev!.comments || []), newComment]
+            }));
+        }
+    };
 
   if (isLoading) {
     return (
@@ -181,7 +302,6 @@ export default function PublicProjectPage() {
                     </div>
                      <div className="space-y-8">
                         <Card><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>
-                        <Card><CardContent className="p-6"><Skeleton className="h-64 w-full" /></CardContent></Card>
                     </div>
                 </div>
             </main>
@@ -194,7 +314,7 @@ export default function PublicProjectPage() {
   }
 
   if (project.isPasswordProtected && !isAuthorized) {
-    return <PasswordProtect projectId={project.id} />;
+    return <PasswordProtect onPasswordSubmit={handlePasswordSubmit} />;
   }
 
   return (
@@ -286,7 +406,7 @@ export default function PublicProjectPage() {
             </Card>
           </div>
 
-          <div className="space-y-8">
+          <div className="space-y-8 lg:sticky lg:top-24">
             {/* Materials List */}
             <Card>
               <CardHeader>
@@ -322,31 +442,11 @@ export default function PublicProjectPage() {
                 </Table>
               </CardContent>
             </Card>
-
-             {/* Comments */}
-            <Card>
-              <CardHeader>
-                <CardTitle>Comments</CardTitle>
-                <CardDescription>Updates and notes from the project manager.</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                 <div className="p-4 bg-muted/50 rounded-lg">
-                    <p className="text-sm font-semibold">Project Manager</p>
-                    <p className="text-sm text-muted-foreground">Exterior cladding is now 60% complete. We are on track to meet the December deadline.</p>
-                    <p className="text-xs text-muted-foreground mt-2">2 days ago</p>
-                 </div>
-                 <div className="p-4 bg-muted/50 rounded-lg">
-                    <p className="text-sm font-semibold">Project Manager</p>
-                    <p className="text-sm text-muted-foreground">Structural framing has been completed ahead of schedule. Great work by the team!</p>
-                    <p className="text-xs text-muted-foreground mt-2">1 month ago</p>
-                 </div>
-                 <Textarea placeholder="Client comments are read-only." readOnly className="mt-4" />
-                 <Button className="w-full" disabled>Submit Comment</Button>
-              </CardContent>
-            </Card>
-
           </div>
         </div>
+        
+         {/* Comments Section */}
+         <PublicComments project={project} onCommentAdded={handleCommentAdded}/>
       </main>
       <footer className="text-center p-4 text-sm text-muted-foreground border-t bg-card">
         <p>&copy; {new Date().getFullYear()} WorkFlow. All rights reserved.</p>
@@ -354,5 +454,3 @@ export default function PublicProjectPage() {
     </div>
   );
 }
-
-    

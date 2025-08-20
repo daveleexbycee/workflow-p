@@ -32,6 +32,7 @@ export const projects: Project[] = [
     status: 'Active',
     progress: 75,
     isPasswordProtected: true,
+    password: 'password123',
     materials: [
       { id: 'mat-01', name: 'Structural Steel', quantity: 500, price: 2500 },
       { id: 'mat-02', name: 'Concrete', quantity: 10000, price: 120 },
@@ -81,6 +82,10 @@ export const projects: Project[] = [
         media: [],
       },
     ],
+    comments: [
+        { id: 'com-01', author: 'Admin', authorName: 'Project Manager', text: 'Structural framing has been completed ahead of schedule. Great work by the team!', createdAt: '2024-05-15T14:30:00Z' },
+        { id: 'com-02', author: 'Admin', authorName: 'Project Manager', text: 'Exterior cladding is now 60% complete. We are on track to meet the December deadline.', createdAt: '2024-07-20T10:00:00Z' },
+    ]
   },
   {
     id: 'proj-002',
@@ -115,6 +120,7 @@ export const projects: Project[] = [
         media: [],
       },
     ],
+    comments: [],
   },
   {
     id: 'proj-003',
@@ -126,5 +132,6 @@ export const projects: Project[] = [
     isPasswordProtected: false,
     materials: [],
     milestones: [],
+    comments: [],
   },
 ];
